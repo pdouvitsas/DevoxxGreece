@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Post-Quantum TLS Checker (Java)</title>
+  <style>
+    :root { --bg:#fff; --fg:#1a1a1a; --muted:#666; --card:#f5f6f8; --line:#d9dce1;
+            --ok:#1a7f37; --warn:#b35900; --bad:#c62828; --accent:#2457d6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#14161a; --fg:#eceef1; --muted:#9aa0a8; --card:#1e2127; --line:#343942;
+              --ok:#4cc26a; --warn:#f0a040; --bad:#ef6b6b; --accent:#7ea2ff; } }
+    body { font:16px/1.5 system-ui,sans-serif; background:var(--bg); color:var(--fg);
+           max-width:880px; margin:0 auto; padding:24px 16px 64px; }
+    h1 { margin:0 0 4px; font-size:1.6rem; } .muted { color:var(--muted); }
+    form.inline { display:flex; gap:8px; margin:16px 0; }
+    input[type=text] { flex:1; padding:10px 12px; border:1px solid var(--line); border-radius:8px;
+                       background:var(--card); color:var(--fg); font-size:1rem; }
+    button { padding:10px 16px; border:0; border-radius:8px; background:var(--accent);
+             color:#fff; font-size:1rem; cursor:pointer; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+            padding:16px; margin:16px 0; }
+    .HYBRID { color:var(--ok); } .CLASSICAL_ONLY { color:var(--warn); }
+    .NO_TLS13, .UNREACHABLE, .REFUSED { color:var(--bad); }
+    .verdict { font-weight:700; font-size:1.15rem; }
+    table { width:100%; border-collapse:collapse; font-size:.95rem; }
+    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+    .wrap { overflow-x:auto; } code { font-size:.85rem; }
+    .banner { border-left:4px solid var(--warn); padding:8px 12px; margin:12px 0; background:var(--card); }
+  </style>
+</head>
+<body>
+  <h1>Post-Quantum TLS Checker</h1>
+  <p class="muted">Does a server accept a hybrid post-quantum key exchange? Running on Java
+     <span th:text="${jdk}">27</span> with Spring Boot and Thymeleaf.</p>
+
+  <form class="inline" method="post" th:action="@{/check}">
+    <input type="text" name="host" th:value="${host}" placeholder="example.gr" autofocus required>
+    <button type="submit">Check</button>
+  </form>
+
+  <div class="card" th:if="${single != null}">
+    <div class="verdict" th:classappend="${single.verdict}" th:text="${single.verdict.label}">Verdict</div>
+    <div class="muted">
+      <span th:text="${single.host}">host</span>
+      <span th:if="${!#strings.isEmpty(single.address)}" th:text="'(' + ${single.address} + ')'"></span>
+    </div>
+    <p th:if="${!#strings.isEmpty(single.note)}" th:text="${single.note}"></p>
+    <div class="wrap">
+    <table th:if="${single.classical != null}">
+      <tr><th>Probe</th><th>Groups offered</th><th>Result</th><th>Cipher suite</th><th>ms</th></tr>
+      <tr>
+        <td>Classical</td>
+        <td th:text="${single.classical.offeredGroups}"></td>
+        <td th:text="${single.classical.status}"></td>
+        <td th:text="${single.classical.cipherSuite}"></td>
+        <td th:text="${single.classical.millis}"></td>
+      </tr>
+      <tr th:if="${single.hybrid != null}">
+        <td>Hybrid only</td>
+        <td th:text="${single.hybrid.offeredGroups}"></td>
+        <td th:text="${single.hybrid.status}"></td>
+        <td th:text="${single.hybrid.cipherSuite}"></td>
+        <td th:text="${single.hybrid.millis}"></td>
+      </tr>
+    </table>
+    </div>
+    <p class="muted" th:if="${single.hybrid != null and single.hybrid.status.name() != 'SUPPORTED'}"
+       th:text="${single.hybrid.detail}"></p>
+  </div>
+
+  <h2>Scan a list</h2>
+  <form method="post" th:action="@{/scan}">
+    <button type="submit">Run scan (greek-sites.txt)</button>
+    <span class="muted">Takes a few seconds; the list is editable in the resources folder.</span>
+  </form>
+
+  <div th:if="${report != null}">
+    <div class="banner" th:if="${!report.controlOk()}">
+      Control host
+      <b th:text="${report.control.host}"></b> did not pass the hybrid probe
+      (<span th:text="${report.control.verdict.label}"></span>). If this JDK cannot offer the hybrid
+      group, every site below will show "no hybrid" and the numbers are meaningless.
+    </div>
+    <div class="card">
+      <b>Snapshot</b>
+      <span class="muted" th:text="${report.startedAt} + ', ' + ${report.millis} + ' ms'"></span>
+      <ul>
+        <li th:each="e : ${report.counts}">
+          <span th:class="${e.key}" th:text="${e.key.label}"></span>:
+          <b th:text="${e.value}"></b>
+        </li>
+      </ul>
+      <div class="wrap">
+      <table>
+        <tr><th>Host</th><th>Verdict</th></tr>
+        <tr th:each="r : ${report.results}">
+          <td th:text="${r.host}"></td>
+          <td th:class="${r.verdict}" th:text="${r.verdict.label}"></td>
+        </tr>
+      </table>
+      </div>
+      <p class="muted">A result describes the server or CDN that answered, not necessarily the
+         organisation behind the site. It is a point-in-time handshake test only.</p>
+    </div>
+  </div>
+</body>
+</html>
